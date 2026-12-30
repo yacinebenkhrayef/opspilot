@@ -1,10 +1,14 @@
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.schemas import EventOut, OrderOut, WorkflowCreate, WorkflowOut
+from app.agents.llm import LLMClient, LLMUnavailable, get_llm
+from app.api.schemas import ActionOut, EventOut, OrderOut, WorkflowCreate, WorkflowOut
 from app.database import get_db
-from app.models.tables import Order, Workflow
+from app.models.tables import Action, Order, Workflow
 from app.services import workflow_service
+from app.workflows.processor import process_workflow
+from app.workflows.state_machine import InvalidTransition
 
 router = APIRouter(prefix="/api")
 
@@ -42,3 +46,23 @@ def get_events(workflow_id: str, db: Session = Depends(get_db)):
 @router.get("/orders/{order_id}", response_model=OrderOut)
 def get_order(order_id: str, db: Session = Depends(get_db)):
     return get_or_404(db, Order, order_id)
+
+
+@router.post("/workflows/{workflow_id}/process", response_model=WorkflowOut)
+def process(
+    workflow_id: str, db: Session = Depends(get_db), llm: LLMClient = Depends(get_llm)
+):
+    try:
+        return process_workflow(db, workflow_id, llm)
+    except LookupError:
+        raise HTTPException(404, "Workflow not found")
+    except InvalidTransition as exc:
+        raise HTTPException(409, str(exc))
+    except LLMUnavailable as exc:
+        raise HTTPException(503, str(exc))
+
+
+@router.get("/workflows/{workflow_id}/actions", response_model=list[ActionOut])
+def get_actions(workflow_id: str, db: Session = Depends(get_db)):
+    get_or_404(db, Workflow, workflow_id)
+    return list(db.scalars(select(Action).where(Action.workflow_id == workflow_id)))

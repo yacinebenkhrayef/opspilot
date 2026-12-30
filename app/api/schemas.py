@@ -55,3 +55,15 @@ class OrderOut(BaseModel):
     created_at: datetime
     shipped_at: datetime | None
     delivered_at: datetime | None
+
+class ActionOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    action_type: str
+    parameters: dict
+    status: str
+    risk_level: str | None
+    idempotency_key: str
+    created_at: datetime
+    completed_at: datetime | None
