@@ -6,6 +6,7 @@ import httpx
 from pydantic import BaseModel, ValidationError
 
 from app.config import settings
+from app.workflows.retry import with_retry
 
 PROVIDERS = {
     "gemini": {
@@ -117,5 +118,20 @@ class LLMClient:
         }
 
 
+def is_transient(exc: Exception) -> bool:
+    cause = exc.__cause__
+    if isinstance(cause, httpx.HTTPStatusError):
+        return cause.response.status_code in (429, 500, 502, 503, 504)
+    return isinstance(cause, httpx.TransportError)  # includes timeouts
+
+
+class RetryingLLMClient(LLMClient):
+    """Retries rate limits, server errors and network problems."""
+
+    def _call(self, messages: list[dict]) -> tuple[str, dict]:
+        call = super()._call
+        return with_retry(lambda: call(messages), is_transient)
+
+
 def get_llm() -> LLMClient:
-    return LLMClient()
+    return RetryingLLMClient()

@@ -1,4 +1,4 @@
-"""RECEIVED -> understand -> context -> propose -> validate."""
+"""RECEIVED -> understand -> context -> propose -> validate -> execute."""
 from datetime import UTC, datetime
 
 from sqlalchemy.orm import Session
@@ -6,18 +6,15 @@ from ulid import ULID
 
 from app.agents import agent
 from app.agents.llm import LLMClient, LLMInvalidOutput, LLMUnavailable, redact
-from app.agents.schemas import ActionType, Intent
+from app.agents.schemas import Intent
 from app.config import settings
 from app.models.enums import WorkflowState as S
-from app.models.tables import Action, Order, Workflow, WorkflowEvent
+from app.models.tables import Action, Order, Workflow
 from app.rules.policies import validate_action
 from app.rules.risk import assess_risk
-from app.tools.orders import get_order
+from app.workflows.events import add_event
+from app.workflows.executor import execute_workflow
 from app.workflows.state_machine import InvalidTransition, transition
-
-
-def add_event(db: Session, workflow_id: str, event_type: str, **details) -> None:
-    db.add(WorkflowEvent(workflow_id=workflow_id, event_type=event_type, details=details))
 
 
 def log_calls(db: Session, workflow_id: str, step: str, calls: list[dict]) -> None:
@@ -42,7 +39,9 @@ def process_workflow(db: Session, workflow_id: str, llm: LLMClient) -> Workflow:
         add_event(db, workflow_id, "LLM_ERROR", error=str(exc))
         db.commit()
         raise
-    db.commit()
+    db.commit()  # the decision is now saved
+    if workflow.current_state == S.VALIDATED:
+        execute_workflow(db, workflow_id)
     db.refresh(workflow)
     return workflow
 
@@ -126,11 +125,3 @@ def _run(db: Session, workflow: Workflow, llm: LLMClient) -> None:
     if errors:
         return transition(db, workflow, S.REJECTED, errors=errors)
     transition(db, workflow, S.VALIDATED, risk=risk)
-
-    # Read-only actions are safe to run now. Writes wait for Weeks 3 and 4.
-    if proposal.action == ActionType.CHECK_STATUS:
-        transition(db, workflow, S.EXECUTING)
-        add_event(db, workflow.id, "TOOL_CALL", tool="get_order", result=get_order(db, order_id=order.id))
-        action.status = "COMPLETED"
-        action.completed_at = datetime.now(UTC)
-        transition(db, workflow, S.COMPLETED)

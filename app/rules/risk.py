@@ -12,6 +12,9 @@ class RiskLevel(StrEnum):
 
 HIGH_VALUE_ORDER = Decimal("500")
 
+def requires_approval(risk: str) -> bool:
+    return risk == RiskLevel.HIGH
+
 
 def assess_risk(action: A, order_total: Decimal) -> RiskLevel:
     if action == A.CHECK_STATUS:

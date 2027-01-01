@@ -92,3 +92,23 @@ class WorkflowEvent(Base):
     # "metadata" is reserved by SQLAlchemy, so the attribute has another name.
     details: Mapped[dict] = mapped_column("metadata", JSONB, default=dict)
     created_at: Mapped[datetime] = mapped_column(Timestamp, server_default=func.now())
+
+class ToolExecution(Base):
+    """What the mock order system has already done, one row per idempotency key."""
+
+    __tablename__ = "tool_executions"
+
+    idempotency_key: Mapped[str] = mapped_column(String(100), primary_key=True)
+    tool: Mapped[str] = mapped_column(String(40))
+    order_id: Mapped[str] = mapped_column(String(32))
+    result: Mapped[dict] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(Timestamp, server_default=func.now())
+
+
+class DamageReport(Base):
+    __tablename__ = "damage_reports"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    order_id: Mapped[str] = mapped_column(ForeignKey("orders.id"), unique=True)
+    description: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(Timestamp, server_default=func.now())

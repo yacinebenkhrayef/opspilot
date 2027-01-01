@@ -9,6 +9,7 @@ from app.models.tables import Action, Order, Workflow
 from app.services import workflow_service
 from app.workflows.processor import process_workflow
 from app.workflows.state_machine import InvalidTransition
+from app.workflows.executor import execute_workflow
 
 router = APIRouter(prefix="/api")
 
@@ -66,3 +67,13 @@ def process(
 def get_actions(workflow_id: str, db: Session = Depends(get_db)):
     get_or_404(db, Workflow, workflow_id)
     return list(db.scalars(select(Action).where(Action.workflow_id == workflow_id)))
+
+@router.post("/workflows/{workflow_id}/execute", response_model=WorkflowOut)
+def execute(workflow_id: str, db: Session = Depends(get_db)):
+    """Manually resume an interrupted workflow."""
+    try:
+        return execute_workflow(db, workflow_id)
+    except LookupError:
+        raise HTTPException(404, "Workflow not found")
+    except InvalidTransition as exc:
+        raise HTTPException(409, str(exc))

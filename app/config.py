@@ -18,6 +18,10 @@ class Settings(BaseSettings):
 
     min_confidence: float = 0.7
     refund_window_days: int = 30
-
+    max_attempts: int = 3
+    retry_base_delay: float = 1.0  # seconds, doubles each time
+    tool_timeout_seconds: float = 5.0
+    # Demo only, comma separated: error, timeout, lost_response, permanent
+    simulate_faults: str = ""
 
 settings = Settings()

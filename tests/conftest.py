@@ -1,5 +1,7 @@
 import json
 import os
+from app.config import settings
+from app.tools.gateway import faults
 
 # Must be set before anything from "app" is imported.
 os.environ["DATABASE_URL"] = os.getenv(
@@ -56,3 +58,11 @@ def use_llm():
 
     yield install
     app.dependency_overrides.clear()
+
+@pytest.fixture(autouse=True)
+def fast_and_predictable(monkeypatch):
+    monkeypatch.setattr(settings, "retry_base_delay", 0)
+    monkeypatch.setattr(settings, "tool_timeout_seconds", 1.0)
+    faults.clear()
+    yield
+    faults.clear()

@@ -14,11 +14,11 @@ def run(client, message, customer_id="C001"):
     return client.post(f"/api/workflows/{created['id']}/process")
 
 
-def test_valid_cancellation_stops_at_validated(seeded, use_llm):
+def test_valid_cancellation_is_executed(seeded, use_llm):
     use_llm(understood("ORDER_CANCELLATION"), {"action": "CANCEL_ORDER", "order_id": "12345"})
     body = run(seeded, "Cancel order 12345").json()
-    assert (body["current_state"], body["risk_level"]) == ("VALIDATED", "MEDIUM")
-    assert seeded.get("/api/orders/12345").json()["status"] == "PROCESSING"
+    assert (body["current_state"], body["risk_level"]) == ("COMPLETED", "MEDIUM")
+    assert seeded.get("/api/orders/12345").json()["status"] == "CANCELLED"
 
 
 def test_status_request_completes(seeded, use_llm):
